@@ -107,6 +107,9 @@ Notifications POST to `WATCH_NOTIFY_URL`; `WATCH_NOTIFY_FORMAT` selects the
 payload — `alertmanager` (v4 webhook, `trigger` label `price`/`restock`) or
 `json` (flat body: `event`, `trigger`, `watch_id`, `price_minor`,
 `availability`, `summary`, …) for generic sinks like ntfy or Gotify.
+For an alertmanager sink that requires bearer auth, `WATCH_NOTIFY_TOKEN_FILE`
+points at the token file; quarryn sends `Authorization: Bearer <token>` and
+re-reads the file on every alert POST so rotation does not need a restart.
 Watches with `owner="tg:*"` route to `BOT_NOTIFY_URL` instead —
 the bot endpoint that delivers to the right chat. The payload adds
 `chat_id` (owner sans the `tg:` prefix) so the sink templates the

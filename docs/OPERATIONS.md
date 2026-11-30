@@ -65,6 +65,7 @@ bearer secret.
 | `WATCH_MAX_PER_TICK` | `10` | Watches processed per tick |
 | `WATCH_NOTIFY_URL` | — | Webhook for watch alerts; empty = alerts fail loudly and retry |
 | `WATCH_NOTIFY_FORMAT` | `alertmanager` | Payload shape: `alertmanager` (v4) or `json` — flat body `{event, trigger, watch_id, price_minor, availability, summary, …}` for ntfy/Gotify/custom sinks |
+| `WATCH_NOTIFY_TOKEN_FILE` | — | Optional bearer-token file for `alertmanager` watch-alert POSTs. The trimmed token must be at least 32 bytes (startup refuses shorter files), is sent as `Authorization: Bearer <token>`, and is re-read on every send so rotation needs no restart |
 | `BOT_NOTIFY_URL` | — | Bot delivery endpoint — watches with `owner="tg:*"` POST their JSON alert here instead of `WATCH_NOTIFY_URL` |
 | `BOT_NOTIFY_SECRET` | — | HMAC key for the bot endpoint — signs each POST (`X-Webhook-Timestamp` + `X-Webhook-Signature-V2`, hex HMAC-SHA256 over `<unix>.<body>`; the Hermes gateway scheme) |
 | `WATCH_NOTIFY_SECRET` | — | Same HMAC signing for the generic `json` sink when it needs it |

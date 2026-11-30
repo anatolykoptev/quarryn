@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -46,6 +47,9 @@ func main() {
 // mcpserver.Serve owns the lifecycle: signal.NotifyContext(SIGINT/SIGTERM) →
 // graceful shutdown with cfg.ShutdownTimeout.
 func runMCPServer(cfg config.Config) error {
+	if err := watch.ValidateNotifyTokenFile(cfg.WatchNotifyTokenFile); err != nil {
+		return fmt.Errorf("WATCH_NOTIFY_TOKEN_FILE: %w", err)
+	}
 	pgdb, feedback, orderStore := openStores(cfg)
 	hooks := mcpserver.MCPHooks{
 		OnToolResult: func(_ context.Context, name string, dur time.Duration, isErr bool) {
@@ -110,26 +114,7 @@ func newWatcher(s *search.Searcher, pgdb *postgres.DB, cfg config.Config, groups
 	if cfg.WatchNotifyURL == "" {
 		slog.Warn("WATCH_NOTIFY_URL unset — watch alerts will keep failing and retrying")
 	}
-	var notifier watch.Notifier
-	switch cfg.WatchNotifyFormat {
-	case "", "alertmanager":
-		notifier = watch.NewAlertmanagerNotifier(cfg.WatchNotifyURL)
-	case "json":
-		notifier = watch.NewWebhookNotifier(cfg.WatchNotifyURL, cfg.WatchNotifySecret)
-	default:
-		slog.Warn("unknown WATCH_NOTIFY_FORMAT — using alertmanager",
-			slog.String("format", cfg.WatchNotifyFormat))
-		notifier = watch.NewAlertmanagerNotifier(cfg.WatchNotifyURL)
-	}
-	if cfg.BotNotifyURL != "" {
-		// Bot-owned watches (owner="tg:*") alert their user through the
-		// bot endpoint; fleet watches keep the default sink.
-		notifier = watch.RoutingNotifier{
-			TG:      watch.NewWebhookNotifier(cfg.BotNotifyURL, cfg.BotNotifySecret),
-			Default: notifier,
-		}
-		slog.Info("watch notify: tg-owned watches route to bot", slog.String("url", cfg.BotNotifyURL))
-	}
+	notifier := newWatchNotifier(cfg)
 	st := watch.NewStore(pgdb.Pool())
 	ch := &watch.Checker{
 		Store:       st,
@@ -144,6 +129,30 @@ func newWatcher(s *search.Searcher, pgdb *postgres.DB, cfg config.Config, groups
 	go ch.Run(context.Background())
 	slog.Info("watch checker started", slog.Duration("tick", cfg.WatchTick))
 	return st, ch
+}
+
+func newWatchNotifier(cfg config.Config) watch.Notifier {
+	var notifier watch.Notifier
+	switch cfg.WatchNotifyFormat {
+	case "", "alertmanager":
+		notifier = watch.NewAlertmanagerNotifier(cfg.WatchNotifyURL, cfg.WatchNotifyTokenFile)
+	case "json":
+		notifier = watch.NewWebhookNotifier(cfg.WatchNotifyURL, cfg.WatchNotifySecret)
+	default:
+		slog.Warn("unknown WATCH_NOTIFY_FORMAT — using alertmanager",
+			slog.String("format", cfg.WatchNotifyFormat))
+		notifier = watch.NewAlertmanagerNotifier(cfg.WatchNotifyURL, cfg.WatchNotifyTokenFile)
+	}
+	if cfg.BotNotifyURL != "" {
+		// Bot-owned watches (owner="tg:*") alert their user through the
+		// bot endpoint; fleet watches keep the default sink.
+		notifier = watch.RoutingNotifier{
+			TG:      watch.NewWebhookNotifier(cfg.BotNotifyURL, cfg.BotNotifySecret),
+			Default: notifier,
+		}
+		slog.Info("watch notify: tg-owned watches route to bot", slog.String("url", cfg.BotNotifyURL))
+	}
+	return notifier
 }
 
 // openStores builds the pg-backed state: pool, feedback sink (ADR-10,

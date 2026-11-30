@@ -9,12 +9,97 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
 func ptrInt64(v int64) *int64 { return &v }
 func ptrInt(v int) *int       { return &v }
+
+func captureAlertmanagerAuth(t *testing.T) (string, chan string) {
+	t.Helper()
+	authz := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		authz <- r.Header.Get("Authorization")
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, authz
+}
+
+func writeNotifyToken(t *testing.T, token string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "watch-notify-token")
+	if err := os.WriteFile(path, []byte(token), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func alertmanagerTestWatch() (Watch, Observation) {
+	return Watch{ID: 1, Kind: KindOffer, URL: "https://ex.test/x", Currency: "USD"},
+		Observation{Outcome: OutcomeOK}
+}
+
+// The dozor alertmanager webhook requires bearer auth; a missing or wrong
+// header is a silent notification drop on the far end.
+func TestAlertmanagerNotifierBearerToken(t *testing.T) {
+	token := strings.Repeat("a", 32)
+	path := writeNotifyToken(t, "\n"+token+"\n")
+	url, authz := captureAlertmanagerAuth(t)
+	w, obs := alertmanagerTestWatch()
+
+	n := NewAlertmanagerNotifier(url, path)
+	if _, err := n.Notify(context.Background(), w, obs, "price"); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if got := <-authz; got != "Bearer "+token {
+		t.Fatal("authorization header missing or mismatched")
+	}
+}
+
+// No token file = the pre-auth behaviour exactly: no Authorization header.
+func TestAlertmanagerNotifierNoTokenFile(t *testing.T) {
+	url, authz := captureAlertmanagerAuth(t)
+	w, obs := alertmanagerTestWatch()
+
+	n := NewAlertmanagerNotifier(url, "")
+	if _, err := n.Notify(context.Background(), w, obs, "price"); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if got := <-authz; got != "" {
+		t.Fatal("authorization header sent without a token file")
+	}
+}
+
+// The file is re-read on each send, so an in-place rotation takes effect
+// without restarting quarryn.
+func TestAlertmanagerNotifierBearerTokenRotation(t *testing.T) {
+	first := strings.Repeat("r", 32)
+	second := strings.Repeat("n", 32)
+	path := writeNotifyToken(t, first)
+	url, authz := captureAlertmanagerAuth(t)
+	w, obs := alertmanagerTestWatch()
+	n := NewAlertmanagerNotifier(url, path)
+
+	if _, err := n.Notify(context.Background(), w, obs, "price"); err != nil {
+		t.Fatalf("first Notify: %v", err)
+	}
+	if got := <-authz; got != "Bearer "+first {
+		t.Fatal("initial token was not sent")
+	}
+	if err := os.WriteFile(path, []byte(second), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Notify(context.Background(), w, obs, "price"); err != nil {
+		t.Fatalf("second Notify: %v", err)
+	}
+	if got := <-authz; got != "Bearer "+second {
+		t.Fatal("rotated token was not picked up")
+	}
+}
 
 // captureWebhook stands up a sink that records the decoded payload and
 // content-type of the last request.

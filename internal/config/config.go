@@ -86,11 +86,14 @@ type Config struct {
 	// WatchNotifyURL is the notification endpoint; WatchNotifyFormat picks
 	// the payload shape — "alertmanager" (v4 webhook, default) or "json"
 	// (flat JSON body for ntfy/Gotify/custom sinks, issue #99).
+	// WatchNotifyTokenFile optionally points at the bearer-token file for
+	// the alertmanager sink; the token is re-read for every alert POST.
 	// WatchTick/WatchMaxPerTick bound the checker.
-	WatchNotifyURL    string
-	WatchNotifyFormat string
-	WatchTick         time.Duration
-	WatchMaxPerTick   int
+	WatchNotifyURL       string
+	WatchNotifyFormat    string
+	WatchNotifyTokenFile string
+	WatchTick            time.Duration
+	WatchMaxPerTick      int
 	// WatchOwnerMax caps active watches per tenant owner (0 = unlimited);
 	// BotNotifyURL is the bot's delivery endpoint — watches with
 	// owner="tg:*" route their alerts there instead of WATCH_NOTIFY_URL.
@@ -165,19 +168,20 @@ func Load() Config {
 		QuarrynRedisDB:          env.Int("QUARRYN_REDIS_DB", 7),
 		ExtractLLMDailyMax:      env.Int("EXTRACT_LLM_DAILY_MAX", 50),
 		// P6 page-path bounds. DOMAIN_MIN_INTERVAL_MS=0 disables pacing.
-		MaxPagesPerSearch: env.Int("MAX_PAGES_PER_SEARCH", 30),
-		DomainMinInterval: time.Duration(env.Int("DOMAIN_MIN_INTERVAL_MS", 2000)) * time.Millisecond,
-		FeedbackFile:      env.Str("FEEDBACK_FILE", "/var/lib/quarryn/feedback.jsonl"),
-		DatabaseURL:       env.Str("DATABASE_URL", ""),
-		WatchNotifyURL:    env.Str("WATCH_NOTIFY_URL", ""),
-		WatchNotifyFormat: env.Str("WATCH_NOTIFY_FORMAT", "alertmanager"),
-		WatchOwnerMax:     env.Int("WATCH_OWNER_MAX", 25),
-		BotNotifyURL:      env.Str("BOT_NOTIFY_URL", ""),
-		BotNotifySecret:   env.Str("BOT_NOTIFY_SECRET", ""),
-		WatchNotifySecret: env.Str("WATCH_NOTIFY_SECRET", ""),
-		WatchTick:         env.Duration("WATCH_TICK", 15*time.Minute),
-		WatchMaxPerTick:   env.Int("WATCH_MAX_PER_TICK", 10),
-		ToolTimeout:       env.Duration("TOOL_TIMEOUT", 90*time.Second),
+		MaxPagesPerSearch:    env.Int("MAX_PAGES_PER_SEARCH", 30),
+		DomainMinInterval:    time.Duration(env.Int("DOMAIN_MIN_INTERVAL_MS", 2000)) * time.Millisecond,
+		FeedbackFile:         env.Str("FEEDBACK_FILE", "/var/lib/quarryn/feedback.jsonl"),
+		DatabaseURL:          env.Str("DATABASE_URL", ""),
+		WatchNotifyURL:       env.Str("WATCH_NOTIFY_URL", ""),
+		WatchNotifyFormat:    env.Str("WATCH_NOTIFY_FORMAT", "alertmanager"),
+		WatchNotifyTokenFile: env.Str("WATCH_NOTIFY_TOKEN_FILE", ""),
+		WatchOwnerMax:        env.Int("WATCH_OWNER_MAX", 25),
+		BotNotifyURL:         env.Str("BOT_NOTIFY_URL", ""),
+		BotNotifySecret:      env.Str("BOT_NOTIFY_SECRET", ""),
+		WatchNotifySecret:    env.Str("WATCH_NOTIFY_SECRET", ""),
+		WatchTick:            env.Duration("WATCH_TICK", 15*time.Minute),
+		WatchMaxPerTick:      env.Int("WATCH_MAX_PER_TICK", 10),
+		ToolTimeout:          env.Duration("TOOL_TIMEOUT", 90*time.Second),
 		// product_search runs a wowa scrape (page loads are slow) and then
 		// jeff matching, so it gets the long tier.
 		SearchToolTimeout: env.Duration("TOOL_TIMEOUT_SEARCH", 3*time.Minute),
