@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -90,5 +92,19 @@ func TestNewWatchNotifierSendsBearerTokenFile(t *testing.T) {
 	}
 	if got := <-authz; got != "Bearer "+token {
 		t.Fatal("notifier selection dropped the token file")
+	}
+}
+
+// A configured token file that does not exist yet must not stop the server:
+// startup goes on (sends fail closed), unlike a present-but-short token.
+func TestRunMCPServerToleratesMissingWatchNotifyTokenFile(t *testing.T) {
+	cfg := shortTokenConfig(t, strings.Repeat("s", 40))
+	cfg.WatchNotifyTokenFile = filepath.Join(t.TempDir(), "absent")
+	err := watch.ValidateNotifyTokenFile(cfg.WatchNotifyTokenFile)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expected fs.ErrNotExist from validation, got %v", err)
+	}
+	if err := startupTokenCheck(cfg); err != nil {
+		t.Fatalf("missing token file refused startup: %v", err)
 	}
 }
