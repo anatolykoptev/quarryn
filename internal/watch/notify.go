@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -26,14 +27,38 @@ type Notifier interface {
 
 // AlertmanagerNotifier ships alerts through an Alertmanager v4 webhook endpoint.
 type AlertmanagerNotifier struct {
-	URL    string
-	Client *http.Client
-	Now    func() time.Time // test seam
+	URL       string
+	TokenFile string
+	Client    *http.Client
+	Now       func() time.Time // test seam
 }
 
 // NewAlertmanagerNotifier builds the notifier.
-func NewAlertmanagerNotifier(url string) *AlertmanagerNotifier {
-	return &AlertmanagerNotifier{URL: url, Client: &http.Client{Timeout: 15 * time.Second}, Now: time.Now}
+func NewAlertmanagerNotifier(url, tokenFile string) *AlertmanagerNotifier {
+	return &AlertmanagerNotifier{URL: url, TokenFile: tokenFile, Client: &http.Client{Timeout: 15 * time.Second}, Now: time.Now}
+}
+
+const minNotifyTokenBytes = 32
+
+// ValidateNotifyTokenFile checks the optional bearer token once at startup.
+func ValidateNotifyTokenFile(path string) error {
+	if path == "" {
+		return nil
+	}
+	_, err := readNotifyToken(path)
+	return err
+}
+
+func readNotifyToken(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("watch notify token file read: %w", err)
+	}
+	token := strings.TrimSpace(string(raw))
+	if len(token) < minNotifyTokenBytes {
+		return "", fmt.Errorf("watch notify token length %d below minimum %d bytes", len(token), minNotifyTokenBytes)
+	}
+	return token, nil
 }
 
 type amAlert struct {
@@ -105,6 +130,13 @@ func (n *AlertmanagerNotifier) Notify(ctx context.Context, w Watch, obs Observat
 		return 0, err
 	}
 	req.Header.Set("content-type", "application/json")
+	if n.TokenFile != "" {
+		token, err := readNotifyToken(n.TokenFile)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := n.Client.Do(req)
 	if err != nil {
 		return 0, err
