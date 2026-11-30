@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.28.0](https://github.com/anatolykoptev/quarryn/compare/v1.27.2...v1.28.0) (2026-11-30)
+
+
+### Added
+
+* **watch:** bearer-auth Alertmanager notifications (WATCH_NOTIFY_TOKEN_FILE) ([#154](https://github.com/anatolykoptev/quarryn/issues/154)) ([1c28dad](https://github.com/anatolykoptev/quarryn/commit/1c28dadea32296e11cb7be707cb05609815200a4))
+
+
+### Documentation
+
+* bring repository documents up to the repo-standards set ([#145](https://github.com/anatolykoptev/quarryn/issues/145)) ([2e412ba](https://github.com/anatolykoptev/quarryn/commit/2e412ba0e22a185bb33b076034afd55dd9ff8b46))
+
 ## [1.27.2](https://github.com/anatolykoptev/quarryn/compare/v1.27.1...v1.27.2) (2026-10-10)
 
 
