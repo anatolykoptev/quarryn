@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/anatolykoptev/quarryn/compare/v1.28.0...v1.28.1) (2026-12-08)
+
+
+### Fixed
+
+* **probe:** fail wowa_reachable when the response carries no HTTP status ([#155](https://github.com/anatolykoptev/quarryn/issues/155)) ([d7a7516](https://github.com/anatolykoptev/quarryn/commit/d7a75164caf87636baaeadacaafa779eeca3ada2))
+
 ## [1.28.0](https://github.com/anatolykoptev/quarryn/compare/v1.27.2...v1.28.0) (2026-11-30)
 
 
