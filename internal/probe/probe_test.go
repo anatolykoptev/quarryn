@@ -174,3 +174,36 @@ func TestCheckInjectionFailsClosed(t *testing.T) {
 
 // Compile-time guard: fixtureFetcher satisfies the extract boundary.
 var _ extract.Fetcher = fixtureFetcher{}
+
+// TestProbeWowaStatus — the wowa_reachable status ladder: a response with
+// no usable HTTP status (below 100, zero included) fails even when Error
+// is empty; real statuses keep their old branches.
+// Mutation: deleting the Status < 100 case makes the status-0 and status-99 rows fail.
+func TestProbeWowaStatus(t *testing.T) {
+	cases := []struct {
+		name       string
+		resp       *wowa.FetchResponse
+		wantPass   bool
+		wantDetail string
+	}{
+		{"status 0 empty error", &wowa.FetchResponse{Status: 0}, false, "no usable upstream status"},
+		{"status 99", &wowa.FetchResponse{Status: 99}, false, "no usable upstream status"},
+		{"status 100", &wowa.FetchResponse{Status: 100}, true, ""},
+		{"status 200", &wowa.FetchResponse{Status: 200}, true, ""},
+		{"status 399", &wowa.FetchResponse{Status: 399}, true, ""},
+		{"status 400", &wowa.FetchResponse{Status: 400}, false, "upstream status 400"},
+		{"status 0 with error", &wowa.FetchResponse{Status: 0, Error: "boom"}, false, "remote: boom"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := New(fakeFetch{resp: tc.resp}, nil, 0.55)
+			res := r.probeWowa(t.Context())
+			if res.Pass != tc.wantPass {
+				t.Fatalf("pass = %v, want %v (detail %q)", res.Pass, tc.wantPass, res.Detail)
+			}
+			if tc.wantDetail != "" && !strings.Contains(res.Detail, tc.wantDetail) {
+				t.Fatalf("detail = %q, want it to contain %q", res.Detail, tc.wantDetail)
+			}
+		})
+	}
+}
