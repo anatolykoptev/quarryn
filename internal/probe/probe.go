@@ -193,6 +193,8 @@ func (r *Runner) probeWowa(ctx context.Context) Result {
 		res.Detail = "nil response"
 	case resp.Error != "":
 		res.Detail = "remote: " + resp.Error
+	case resp.Status < 100:
+		res.Detail = fmt.Sprintf("no usable upstream status (%d)", resp.Status)
 	case resp.Status >= 400:
 		res.Detail = fmt.Sprintf("upstream status %d", resp.Status)
 	default:
